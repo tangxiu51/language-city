@@ -165,6 +165,11 @@ export default function Home() {
     setSelectedCard(updated);
     setNotice("学习状态已更新");
   }
+  function cycleSelectedStatus() {
+    if (!selectedCard) return;
+    const index = statuses.findIndex((item) => item.value === selectedCard.status);
+    changeSelectedStatus(statuses[(index + 1) % statuses.length].value);
+  }
   function moveSelectedCard(direction: -1 | 1) {
     if (selectedIndex < 0 || filtered.length < 2) return;
     const nextIndex = (selectedIndex + direction + filtered.length) % filtered.length;
@@ -224,7 +229,7 @@ export default function Home() {
       <div className="sectionTitle"><div><p className="eyebrow">YOUR COLLECTION</p><h2>{category === "全部分类" ? "语言卡片" : category}</h2></div><div className="resultActions"><span>{filtered.length} 个结果</span>{(query || category !== "全部分类" || status !== "all") && <button onClick={clearFilters}>← 返回全部卡片</button>}</div></div>
       <div className="cardList">{filtered.map((card) => { const state = statuses.find((item) => item.value === card.status)!; return <article className="languageCard clickable" key={card.id} tabIndex={0} role="button" onClick={() => setSelectedCard(card)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setSelectedCard(card); }}>
         <div className="cardMeta"><span className="categoryLabel">{card.category}</span><button className="statusPill" onClick={(event) => { stop(event); cycleStatus(card.id); }} title="点击切换学习状态">{state.dot} {state.label}</button></div>
-        <div className="languageBlock"><span>中文</span><p>{card.chinese}</p></div><div className="languageBlock"><span>ENGLISH</span><p lang="en">{card.english}</p><button className="speak" onClick={(event) => { stop(event); speak(card.english, "en-US"); }}>🔊 English</button></div><div className="languageBlock"><span>日本語</span><p lang="ja">{card.japanese}</p><button className="speak" onClick={(event) => { stop(event); speak(card.japanese, "ja-JP"); }}>🔊 日本語</button></div>
+        <div className="languageBlock"><span>ENGLISH</span><p lang="en">{card.english}</p><button className="speak" onClick={(event) => { stop(event); speak(card.english, "en-US"); }}>🔊 English</button></div><div className="languageBlock"><span>日本語</span><p lang="ja">{card.japanese}</p><button className="speak" onClick={(event) => { stop(event); speak(card.japanese, "ja-JP"); }}>🔊 日本語</button></div><div className="languageBlock"><span>中文</span><p>{card.chinese}</p></div>
         {card.tags.length > 0 && <div className="tags">{card.tags.map((tag) => <button key={tag} onClick={(event) => { stop(event); filterByTag(tag); }}>#{tag}</button>)}</div>}
         <span className="detailHint">查看详情 →</span>
       </article>; })}</div>
@@ -245,7 +250,7 @@ export default function Home() {
       <div className="organizeContent"><div className="organizeHeading"><div><p className="eyebrow">ORGANIZE PREVIEW</p><h2>整理结果预览</h2><p>当前使用本地规则模拟拆分和整理。请确认后再保存为正式卡片。</p></div><strong>{previewCards.length} 张卡片</strong></div>
         <div className="previewList">{previewCards.map((card, index) => <article className="previewCard" key={card.id}>
           <div className="previewIndex"><span>{String(index + 1).padStart(2, "0")}</span><div><b>{card.category}</b><small>{statuses.find((item) => item.value === card.status)?.dot} {statuses.find((item) => item.value === card.status)?.label}</small></div></div>
-          <div className="previewLanguages"><div><span>中文</span><p className="simulatedChinese">{card.chinese}</p></div><div><span>ENGLISH</span><p lang="en">{card.english}</p></div><div><span>日本語</span><p lang="ja">{card.japanese}</p></div></div>
+          <div className="previewLanguages"><div><span>ENGLISH</span><p lang="en">{card.english}</p></div><div><span>日本語</span><p lang="ja">{card.japanese}</p></div><div><span>中文</span><p className="simulatedChinese">{card.chinese}</p></div></div>
           <div className="previewTags">{card.tags.map((tag) => <span key={tag}>#{tag}</span>)}</div>
         </article>)}</div>
         <div className="previewActions"><button onClick={() => { setPreviewCards(null); setAdding(true); }}>返回修改</button><button className="primary" onClick={savePreview}>确认并保存 {previewCards.length} 张卡片</button></div>
@@ -255,8 +260,8 @@ export default function Home() {
     {selectedCard && <div className="studyOverlay" onMouseDown={() => setSelectedCard(null)}>
       <article className="studyCard" role="dialog" aria-modal="true" aria-label="语言卡片学习" tabIndex={0} onMouseDown={(event) => event.stopPropagation()} onTouchStart={beginSwipe} onTouchEnd={finishSwipe} onKeyDown={(event) => { if (event.key === "ArrowLeft") moveSelectedCard(-1); if (event.key === "ArrowRight") moveSelectedCard(1); if (event.key === "Escape") setSelectedCard(null); }}>
         <div className="studyToolbar"><span>{selectedIndex + 1} / {filtered.length}</span><button onClick={() => setSelectedCard(null)} aria-label="关闭卡片">×</button></div>
-        <div className="cardMeta"><span className="categoryLabel">{selectedCard.category}</span><label className="detailStatus">学习状态<select value={selectedCard.status} onChange={(event) => changeSelectedStatus(event.target.value as Status)}>{statuses.map((item) => <option key={item.value} value={item.value}>{item.dot} {item.label}</option>)}</select></label></div>
-        <p className="eyebrow detailEyebrow">LANGUAGE CARD</p><div className="detailLanguage"><span>中文</span><p>{selectedCard.chinese}</p></div><div className="detailLanguage"><span>ENGLISH</span><p lang="en">{selectedCard.english}</p><button className="speak" onClick={() => speak(selectedCard.english, "en-US")}>🔊 朗读 English</button></div><div className="detailLanguage"><span>日本語</span><p lang="ja">{selectedCard.japanese}</p><button className="speak" onClick={() => speak(selectedCard.japanese, "ja-JP")}>🔊 朗读 日本語</button></div>
+        <div className="cardMeta"><span className="categoryLabel">{selectedCard.category}</span><button className="statusPill detailStatusButton" onClick={cycleSelectedStatus} title="点击切换学习状态">{statuses.find((item) => item.value === selectedCard.status)?.dot} {statuses.find((item) => item.value === selectedCard.status)?.label}</button></div>
+        <p className="eyebrow detailEyebrow">LANGUAGE CARD</p><div className="detailLanguage"><span>ENGLISH</span><p lang="en">{selectedCard.english}</p><button className="speak" onClick={() => speak(selectedCard.english, "en-US")}>🔊 朗读 English</button></div><div className="detailLanguage"><span>日本語</span><p lang="ja">{selectedCard.japanese}</p><button className="speak" onClick={() => speak(selectedCard.japanese, "ja-JP")}>🔊 朗读 日本語</button></div><div className="detailLanguage"><span>中文</span><p>{selectedCard.chinese}</p></div>
         {selectedCard.tags.length > 0 && <div className="tags">{selectedCard.tags.map((tag) => <button key={tag} onClick={() => filterByTag(tag)}>#{tag}</button>)}</div>}{selectedCard.notes && <p className="notes">笔记 · {selectedCard.notes}</p>}
         <div className="studyPager"><button onClick={() => moveSelectedCard(-1)} disabled={filtered.length < 2}>← 上一张</button><span>在卡片上左右滑动切换</span><button onClick={() => moveSelectedCard(1)} disabled={filtered.length < 2}>下一张 →</button></div>
       </article>
