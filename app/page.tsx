@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, MouseEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, MouseEvent, TouchEvent, useEffect, useMemo, useRef, useState } from "react";
 
 type Status = "mastered" | "learning" | "focus";
 type Card = { id: string; category: string; chinese: string; english: string; japanese: string; tags: string[]; status: Status; notes: string; createdAt: string; updatedAt: string };
@@ -109,6 +109,7 @@ export default function Home() {
   const [previewCards, setPreviewCards] = useState<Card[] | null>(null);
   const [selectedCard, setSelectedCard] = useState<Card | null>(null);
   const [notice, setNotice] = useState("");
+  const swipeStartX = useRef<number | null>(null);
 
   useEffect(() => {
     const saved = localStorage.getItem("language-city-cards-v1");
@@ -125,13 +126,26 @@ export default function Home() {
   }, [cards, query, category, status]);
   const counts = useMemo(() => Object.fromEntries(statuses.map((item) => [item.value, cards.filter((card) => card.status === item.value).length])), [cards]);
   const activeMainCategory = categories.find((item) => category === item || category.startsWith(`${item} /`));
+  const selectedIndex = selectedCard ? filtered.findIndex((card) => card.id === selectedCard.id) : -1;
 
   function speak(text: string, lang: string) {
-    speechSynthesis.cancel();
+    if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+      setNotice("当前浏览器不支持语音朗读，请换用手机自带浏览器或 Chrome。 ");
+      return;
+    }
+    const engine = window.speechSynthesis;
+    engine.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = lang;
     utterance.rate = 0.92;
-    speechSynthesis.speak(utterance);
+    utterance.volume = 1;
+    const language = lang.toLowerCase().split("-")[0];
+    const voice = engine.getVoices().find((item) => item.lang.toLowerCase().startsWith(language));
+    if (voice) utterance.voice = voice;
+    utterance.onerror = () => setNotice("没有成功发声。请调高手机媒体音量，并检查系统是否安装了英语或日语语音。 ");
+    engine.resume();
+    engine.speak(utterance);
+    window.setTimeout(() => engine.resume(), 120);
   }
   function cycleStatus(id: string) {
     setCards((items) => items.map((card) => {
@@ -141,6 +155,26 @@ export default function Home() {
     }));
   }
   function stop(event: MouseEvent) { event.stopPropagation(); }
+  function changeSelectedStatus(nextStatus: Status) {
+    if (!selectedCard) return;
+    const updated = { ...selectedCard, status: nextStatus, updatedAt: new Date().toISOString() };
+    setCards((items) => items.map((card) => card.id === updated.id ? updated : card));
+    setSelectedCard(updated);
+    setNotice("学习状态已更新");
+  }
+  function moveSelectedCard(direction: -1 | 1) {
+    if (selectedIndex < 0 || filtered.length < 2) return;
+    const nextIndex = (selectedIndex + direction + filtered.length) % filtered.length;
+    window.speechSynthesis?.cancel();
+    setSelectedCard(filtered[nextIndex]);
+  }
+  function beginSwipe(event: TouchEvent) { swipeStartX.current = event.touches[0]?.clientX ?? null; }
+  function finishSwipe(event: TouchEvent) {
+    if (swipeStartX.current === null) return;
+    const distance = event.changedTouches[0].clientX - swipeStartX.current;
+    swipeStartX.current = null;
+    if (Math.abs(distance) >= 48) moveSelectedCard(distance < 0 ? 1 : -1);
+  }
   function clearFilters() {
     setQuery("");
     setCategory("全部分类");
@@ -215,12 +249,13 @@ export default function Home() {
       </div>
     </div>}
 
-    {selectedCard && <div className="detailPage" role="dialog" aria-modal="true" aria-label="语言卡片详情">
-      <header className="detailNav"><button onClick={() => setSelectedCard(null)}>← 返回首页</button><span>Language City</span></header>
-      <article className="detailContent"><div className="cardMeta"><span className="categoryLabel">{selectedCard.category}</span><span className="statusPill">{statuses.find((item) => item.value === selectedCard.status)?.dot} {statuses.find((item) => item.value === selectedCard.status)?.label}</span></div>
+    {selectedCard && <div className="studyOverlay" onMouseDown={() => setSelectedCard(null)}>
+      <article className="studyCard" role="dialog" aria-modal="true" aria-label="语言卡片学习" tabIndex={0} onMouseDown={(event) => event.stopPropagation()} onTouchStart={beginSwipe} onTouchEnd={finishSwipe} onKeyDown={(event) => { if (event.key === "ArrowLeft") moveSelectedCard(-1); if (event.key === "ArrowRight") moveSelectedCard(1); if (event.key === "Escape") setSelectedCard(null); }}>
+        <div className="studyToolbar"><span>{selectedIndex + 1} / {filtered.length}</span><button onClick={() => setSelectedCard(null)} aria-label="关闭卡片">×</button></div>
+        <div className="cardMeta"><span className="categoryLabel">{selectedCard.category}</span><label className="detailStatus">学习状态<select value={selectedCard.status} onChange={(event) => changeSelectedStatus(event.target.value as Status)}>{statuses.map((item) => <option key={item.value} value={item.value}>{item.dot} {item.label}</option>)}</select></label></div>
         <p className="eyebrow detailEyebrow">LANGUAGE CARD</p><div className="detailLanguage"><span>中文</span><p>{selectedCard.chinese}</p></div><div className="detailLanguage"><span>ENGLISH</span><p lang="en">{selectedCard.english}</p><button className="speak" onClick={() => speak(selectedCard.english, "en-US")}>🔊 朗读 English</button></div><div className="detailLanguage"><span>日本語</span><p lang="ja">{selectedCard.japanese}</p><button className="speak" onClick={() => speak(selectedCard.japanese, "ja-JP")}>🔊 朗读 日本語</button></div>
         {selectedCard.tags.length > 0 && <div className="tags">{selectedCard.tags.map((tag) => <button key={tag} onClick={() => filterByTag(tag)}>#{tag}</button>)}</div>}{selectedCard.notes && <p className="notes">笔记 · {selectedCard.notes}</p>}
-        <button className="backHome" onClick={() => setSelectedCard(null)}>← 返回首页</button>
+        <div className="studyPager"><button onClick={() => moveSelectedCard(-1)} disabled={filtered.length < 2}>← 上一张</button><span>在卡片上左右滑动切换</span><button onClick={() => moveSelectedCard(1)} disabled={filtered.length < 2}>下一张 →</button></div>
       </article>
     </div>}
     {notice && <div className="toast" role="status">✓ {notice}</div>}
