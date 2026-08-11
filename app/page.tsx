@@ -122,7 +122,10 @@ export default function Home() {
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
-    return cards.filter((card) => (category === "全部分类" || card.category === category || card.category.startsWith(`${category} /`)) && (status === "all" || card.status === status) && (!needle || [card.chinese, card.english, card.japanese, card.notes, ...card.tags].join(" ").toLocaleLowerCase().includes(needle)));
+    const priority: Record<Status, number> = { focus: 0, learning: 1, mastered: 2 };
+    return cards
+      .filter((card) => (category === "全部分类" || card.category === category || card.category.startsWith(`${category} /`)) && (status === "all" || card.status === status) && (!needle || [card.chinese, card.english, card.japanese, card.notes, ...card.tags].join(" ").toLocaleLowerCase().includes(needle)))
+      .sort((first, second) => priority[first.status] - priority[second.status]);
   }, [cards, query, category, status]);
   const counts = useMemo(() => Object.fromEntries(statuses.map((item) => [item.value, cards.filter((card) => card.status === item.value).length])), [cards]);
   const activeMainCategory = categories.find((item) => category === item || category.startsWith(`${item} /`));
@@ -130,7 +133,7 @@ export default function Home() {
 
   function speak(text: string, lang: string) {
     if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
-      setNotice("当前浏览器不支持语音朗读，请换用手机自带浏览器或 Chrome。 ");
+      setNotice("当前浏览器或手机系统不支持网页朗读。安装 Chrome 也不一定能解决。 ");
       return;
     }
     const engine = window.speechSynthesis;
