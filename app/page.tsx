@@ -107,6 +107,7 @@ export default function Home() {
   const [rawDraft, setRawDraft] = useState("");
   const [addStatus, setAddStatus] = useState<Status>("learning");
   const [previewCards, setPreviewCards] = useState<Card[] | null>(null);
+  const [duplicateCards, setDuplicateCards] = useState<Card[]>([]);
   const [selectedCard, setSelectedCard] = useState<Card | null>(null);
   const [notice, setNotice] = useState("");
   const [cloudReady, setCloudReady] = useState(false);
@@ -244,13 +245,32 @@ export default function Home() {
     event.preventDefault();
     const raw = rawDraft.trim();
     if (!raw) return;
-    setPreviewCards(simulatedCards(raw, addStatus));
+    const candidates = simulatedCards(raw, addStatus);
+    const normalize = (value: string) => value.toLocaleLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "");
+    const known = new Set(cards.flatMap((card) => [normalize(card.english), normalize(card.japanese)]).filter(Boolean));
+    const accepted: Card[] = [];
+    const duplicates: Card[] = [];
+    for (const card of candidates) {
+      const keys = [normalize(card.english), normalize(card.japanese)].filter(Boolean);
+      if (keys.some((key) => known.has(key))) duplicates.push(card);
+      else { accepted.push(card); keys.forEach((key) => known.add(key)); }
+    }
+    setPreviewCards(accepted);
+    setDuplicateCards(duplicates);
     setAdding(false);
+  }
+  function updatePreviewCard(id: string, changes: Partial<Card>) {
+    setPreviewCards((items) => items?.map((card) => card.id === id ? { ...card, ...changes, updatedAt: new Date().toISOString() } : card) ?? null);
+  }
+  function cyclePreviewStatus(card: Card) {
+    const index = statuses.findIndex((item) => item.value === card.status);
+    updatePreviewCard(card.id, { status: statuses[(index + 1) % statuses.length].value });
   }
   function savePreview() {
     if (!previewCards?.length) return;
     setCards((items) => [...previewCards, ...items]);
     setPreviewCards(null);
+    setDuplicateCards([]);
     setRawDraft("");
     setAddStatus("learning");
     setNotice(`已保存 ${previewCards.length} 张语言卡片。`);
@@ -296,14 +316,15 @@ export default function Home() {
     </form></div>}
 
     {previewCards && <div className="organizePage" role="dialog" aria-modal="true" aria-label="整理结果预览">
-      <header className="organizeNav"><button onClick={() => { setPreviewCards(null); setAdding(true); }}>← 返回修改原文</button><span>整理结果预览</span><button className="savePreviewTop" onClick={savePreview}>确认并保存</button></header>
-      <div className="organizeContent"><div className="organizeHeading"><div><p className="eyebrow">ORGANIZE PREVIEW</p><h2>整理结果预览</h2><p>当前使用本地规则模拟拆分和整理。请确认后再保存为正式卡片。</p></div><strong>{previewCards.length} 张卡片</strong></div>
+      <header className="organizeNav"><button onClick={() => { setPreviewCards(null); setDuplicateCards([]); setAdding(true); }}>← 返回修改原文</button><span>整理结果预览</span><button className="savePreviewTop" onClick={savePreview} disabled={!previewCards.length}>确认并保存</button></header>
+      <div className="organizeContent"><div className="organizeHeading"><div><p className="eyebrow">ORGANIZE PREVIEW</p><h2>整理结果预览</h2><p>保存前可以调整每张卡片的分类和学习状态。</p></div><strong>{previewCards.length} 张待保存</strong></div>
+        {duplicateCards.length > 0 && <section className="duplicateNotice"><strong>发现 {duplicateCards.length} 条已经存在的内容</strong><p>这些句子的英文或日文已经在语言库中，本次不会重复保存。</p>{duplicateCards.map((card) => <div key={card.id}><span>已存在</span><p>{card.english}</p><p>{card.japanese}</p></div>)}</section>}
         <div className="previewList">{previewCards.map((card, index) => <article className="previewCard" key={card.id}>
-          <div className="previewIndex"><span>{String(index + 1).padStart(2, "0")}</span><div><b>{card.category}</b><small>{statuses.find((item) => item.value === card.status)?.dot} {statuses.find((item) => item.value === card.status)?.label}</small></div></div>
+          <div className="previewIndex"><span>{String(index + 1).padStart(2, "0")}</span><div className="previewControls"><label>分类<select value={card.category} onChange={(event) => updatePreviewCard(card.id, { category: event.target.value })}>{categories.flatMap((main) => subcategories[main].map((sub) => `${main} / ${sub}`)).map((item) => <option key={item} value={item}>{item}</option>)}</select></label><label>学习状态<button type="button" className="statusPill" onClick={() => cyclePreviewStatus(card)}>{statuses.find((item) => item.value === card.status)?.dot} {statuses.find((item) => item.value === card.status)?.label}</button></label></div></div>
           <div className="previewLanguages"><div><span>ENGLISH</span><p lang="en">{card.english}</p></div><div><span>日本語</span><p lang="ja">{card.japanese}</p></div><div><span>中文</span><p className="simulatedChinese">{card.chinese}</p></div></div>
           <div className="previewTags">{card.tags.map((tag) => <span key={tag}>#{tag}</span>)}</div>
         </article>)}</div>
-        <div className="previewActions"><button onClick={() => { setPreviewCards(null); setAdding(true); }}>返回修改</button><button className="primary" onClick={savePreview}>确认并保存 {previewCards.length} 张卡片</button></div>
+        <div className="previewActions"><button onClick={() => { setPreviewCards(null); setDuplicateCards([]); setAdding(true); }}>返回修改</button><button className="primary" onClick={savePreview} disabled={!previewCards.length}>确认并保存 {previewCards.length} 张卡片</button></div>
       </div>
     </div>}
 
