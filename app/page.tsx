@@ -111,6 +111,8 @@ export default function Home() {
   const [selectedCard, setSelectedCard] = useState<Card | null>(null);
   const [notice, setNotice] = useState("");
   const [cloudReady, setCloudReady] = useState(false);
+  const [saveState, setSaveState] = useState<"loading" | "saving" | "saved" | "error">("loading");
+  const [editingCard, setEditingCard] = useState<Card | null>(null);
   const [accessRequired, setAccessRequired] = useState(false);
   const [accessCode, setAccessCode] = useState("");
   const [accessError, setAccessError] = useState("");
@@ -138,6 +140,7 @@ export default function Home() {
       }
       setReady(true);
       setCloudReady(true);
+      setSaveState("saved");
     }
     loadCards().catch(() => setNotice("云端数据暂时无法读取，请刷新页面重试。"));
     return () => { cancelled = true; };
@@ -145,9 +148,11 @@ export default function Home() {
   useEffect(() => {
     if (!ready || !cloudReady) return;
     localStorage.setItem("language-city-cards-v1", JSON.stringify(cards));
+    setSaveState("saving");
     const timer = window.setTimeout(async () => {
       const response = await fetch("/api/cards", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(cards) });
-      if (!response.ok) setNotice("云端保存失败，请检查网络后重试。 ");
+      if (response.ok) setSaveState("saved");
+      else { setSaveState("error"); setNotice("云端保存失败，请检查网络后重试。 "); }
     }, 450);
     return () => window.clearTimeout(timer);
   }, [cards, ready, cloudReady]);
@@ -213,6 +218,23 @@ export default function Home() {
     if (!selectedCard) return;
     const index = statuses.findIndex((item) => item.value === selectedCard.status);
     changeSelectedStatus(statuses[(index + 1) % statuses.length].value);
+  }
+  function saveCardEdits(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingCard) return;
+    const tags = editingCard.tags.map((tag) => tag.trim().replace(/^#/, "")).filter(Boolean);
+    const updated = { ...editingCard, tags: [...new Set(tags)], updatedAt: new Date().toISOString() };
+    setCards((items) => items.map((card) => card.id === updated.id ? updated : card));
+    setSelectedCard(updated);
+    setEditingCard(null);
+    setNotice("卡片修改已保存");
+  }
+  function deleteSelectedCard() {
+    if (!selectedCard || !window.confirm("确定删除这张语言卡片吗？删除后无法恢复。")) return;
+    setCards((items) => items.filter((card) => card.id !== selectedCard.id));
+    setSelectedCard(null);
+    setEditingCard(null);
+    setNotice("卡片已删除");
   }
   function moveSelectedCard(direction: -1 | 1) {
     if (selectedIndex < 0 || filtered.length < 2) return;
@@ -285,7 +307,7 @@ export default function Home() {
   </form></main>;
 
   return <main>
-    <header className="topbar"><a className="brand" href="#top" onClick={(event) => { if (query || category !== "全部分类" || status !== "all") { event.preventDefault(); clearFilters(); } }}>LC</a><span>Language City · V1.0</span>{(query || category !== "全部分类" || status !== "all") && <button className="topbarHome" onClick={clearFilters}>← 返回首页</button>}<button className="addButton compact" onClick={() => setAdding(true)}>＋ 添加学习内容</button></header>
+    <header className="topbar"><a className="brand" href="#top" onClick={(event) => { if (query || category !== "全部分类" || status !== "all") { event.preventDefault(); clearFilters(); } }}>LC</a><span>Language City · V1.0</span><span className={`cloudState ${saveState}`}>{saveState === "loading" ? "正在读取云端…" : saveState === "saving" ? "正在保存…" : saveState === "saved" ? "✓ 已保存到云端" : "保存失败"}</span>{(query || category !== "全部分类" || status !== "all") && <button className="topbarHome" onClick={clearFilters}>← 返回首页</button>}<button className="addButton compact" onClick={() => setAdding(true)}>＋ 添加学习内容</button></header>
     <section className="hero" id="top">
       <p className="eyebrow">MY TRILINGUAL DICTIONARY</p><h1>Language City</h1><p className="subtitle">收藏语言，也收藏生活的片段。</p>
       <label className="search"><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索中文、English、日本語或标签" aria-label="搜索语言卡片" />{query && <button onClick={() => setQuery("")} aria-label="清空搜索">×</button>}</label>
@@ -330,13 +352,23 @@ export default function Home() {
 
     {selectedCard && <div className="studyOverlay" onMouseDown={() => setSelectedCard(null)}>
       <article className="studyCard" role="dialog" aria-modal="true" aria-label="语言卡片学习" tabIndex={0} onMouseDown={(event) => event.stopPropagation()} onTouchStart={beginSwipe} onTouchEnd={finishSwipe} onKeyDown={(event) => { if (event.key === "ArrowLeft") moveSelectedCard(-1); if (event.key === "ArrowRight") moveSelectedCard(1); if (event.key === "Escape") setSelectedCard(null); }}>
-        <div className="studyToolbar"><span>{selectedIndex + 1} / {filtered.length}</span><button onClick={() => setSelectedCard(null)} aria-label="关闭卡片">×</button></div>
+        <div className="studyToolbar"><span>{selectedIndex + 1} / {filtered.length}</span><div><button className="editCardButton" onClick={() => setEditingCard({ ...selectedCard, tags: [...selectedCard.tags] })}>编辑</button><button onClick={() => setSelectedCard(null)} aria-label="关闭卡片">×</button></div></div>
         <div className="cardMeta"><span className="categoryLabel">{selectedCard.category}</span><button className="statusPill detailStatusButton" onClick={cycleSelectedStatus} title="点击切换学习状态">{statuses.find((item) => item.value === selectedCard.status)?.dot} {statuses.find((item) => item.value === selectedCard.status)?.label}</button></div>
         <p className="eyebrow detailEyebrow">LANGUAGE CARD</p><div className="detailLanguage"><span>ENGLISH</span><p lang="en">{selectedCard.english}</p><button className="speak" onClick={() => speak(selectedCard.english, "en-US")}>🔊 朗读 English</button></div><div className="detailLanguage"><span>日本語</span><p lang="ja">{selectedCard.japanese}</p><button className="speak" onClick={() => speak(selectedCard.japanese, "ja-JP")}>🔊 朗读 日本語</button></div><div className="detailLanguage"><span>中文</span><p>{selectedCard.chinese}</p></div>
         {selectedCard.tags.length > 0 && <div className="tags">{selectedCard.tags.map((tag) => <button key={tag} onClick={() => filterByTag(tag)}>#{tag}</button>)}</div>}{selectedCard.notes && <p className="notes">笔记 · {selectedCard.notes}</p>}
         <div className="studyPager"><button onClick={() => moveSelectedCard(-1)} disabled={filtered.length < 2}>← 上一张</button><span>在卡片上左右滑动切换</span><button onClick={() => moveSelectedCard(1)} disabled={filtered.length < 2}>下一张 →</button></div>
       </article>
     </div>}
+    {editingCard && <div className="modalBackdrop"><form className="cardForm editCardForm" onSubmit={saveCardEdits}>
+      <div className="formHeader"><div><p className="eyebrow">EDIT LANGUAGE CARD</p><h2>编辑语言卡片</h2></div><button type="button" onClick={() => setEditingCard(null)} aria-label="关闭">×</button></div>
+      <label>English<textarea rows={3} value={editingCard.english} onChange={(event) => setEditingCard({ ...editingCard, english: event.target.value })} required /></label>
+      <label>日本語<textarea rows={3} value={editingCard.japanese} onChange={(event) => setEditingCard({ ...editingCard, japanese: event.target.value })} required /></label>
+      <label>中文<textarea rows={3} value={editingCard.chinese} onChange={(event) => setEditingCard({ ...editingCard, chinese: event.target.value })} required /></label>
+      <label>分类<select value={editingCard.category} onChange={(event) => setEditingCard({ ...editingCard, category: event.target.value })}>{categories.flatMap((main) => subcategories[main].map((sub) => `${main} / ${sub}`)).map((item) => <option key={item}>{item}</option>)}</select></label>
+      <label>标签（用逗号分隔）<input value={editingCard.tags.join("，")} onChange={(event) => setEditingCard({ ...editingCard, tags: event.target.value.split(/[，,]/) })} /></label>
+      <label>笔记<textarea rows={3} value={editingCard.notes} onChange={(event) => setEditingCard({ ...editingCard, notes: event.target.value })} /></label>
+      <div className="formActions"><button type="button" className="delete" onClick={deleteSelectedCard}>删除卡片</button><button type="button" onClick={() => setEditingCard(null)}>取消</button><button type="submit" className="primary">保存修改</button></div>
+    </form></div>}
     {notice && <div className="toast" role="status">✓ {notice}</div>}
     <footer><span>Language City</span><p>中 · 英 · 日，慢慢积累，长久使用。</p></footer>
   </main>;
