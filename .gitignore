@@ -1,0 +1,9 @@
+node_modules/
+.pnpm-store/
+.next/
+.sites-package-stage/
+dist/
+*.tar.gz
+.env
+.env.*
+azure-key.txt
