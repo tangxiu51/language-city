@@ -110,6 +110,9 @@ export default function Home() {
   const [selectedCard, setSelectedCard] = useState<Card | null>(null);
   const [notice, setNotice] = useState("");
   const [cloudReady, setCloudReady] = useState(false);
+  const [accessRequired, setAccessRequired] = useState(false);
+  const [accessCode, setAccessCode] = useState("");
+  const [accessError, setAccessError] = useState("");
   const swipeStartX = useRef<number | null>(null);
 
   useEffect(() => {
@@ -117,7 +120,7 @@ export default function Home() {
     async function loadCards() {
       const response = await fetch("/api/cards", { cache: "no-store" });
       if (response.status === 401) {
-        window.location.href = "/signin-with-chatgpt?return_to=%2F";
+        setAccessRequired(true);
         return;
       }
       if (!response.ok) throw new Error("cloud-load-failed");
@@ -179,6 +182,16 @@ export default function Home() {
     engine.resume();
     engine.speak(utterance);
     window.setTimeout(() => engine.resume(), 120);
+  }
+  async function unlock(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAccessError("");
+    const response = await fetch("/api/access", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: accessCode }) });
+    if (!response.ok) {
+      setAccessError("口令不正确，请重新输入。 ");
+      return;
+    }
+    window.location.reload();
   }
   function cycleStatus(id: string) {
     setCards((items) => items.map((card) => {
@@ -243,6 +256,13 @@ export default function Home() {
     setNotice(`已保存 ${previewCards.length} 张语言卡片。`);
     window.setTimeout(() => document.getElementById("library")?.scrollIntoView({ behavior: "smooth" }), 0);
   }
+
+  if (accessRequired) return <main className="accessPage"><form className="accessCard" onSubmit={unlock}>
+    <span className="accessMark">LC</span><p className="eyebrow">PRIVATE LANGUAGE LIBRARY</p><h1>Language City</h1>
+    <p>请输入 Language City 访问口令。手机验证一次后会自动记住，不需要登录 ChatGPT。</p>
+    <label>访问口令<input type="password" value={accessCode} onChange={(event) => setAccessCode(event.target.value)} autoFocus autoComplete="current-password" required /></label>
+    {accessError && <small role="alert">{accessError}</small>}<button type="submit">进入语言城市</button>
+  </form></main>;
 
   return <main>
     <header className="topbar"><a className="brand" href="#top" onClick={(event) => { if (query || category !== "全部分类" || status !== "all") { event.preventDefault(); clearFilters(); } }}>LC</a><span>Language City · V1.0</span>{(query || category !== "全部分类" || status !== "all") && <button className="topbarHome" onClick={clearFilters}>← 返回首页</button>}<button className="addButton compact" onClick={() => setAdding(true)}>＋ 添加学习内容</button></header>

@@ -1,5 +1,4 @@
 import { env } from "cloudflare:workers";
-import { getChatGPTUser } from "../../chatgpt-auth";
 
 type Status = "mastered" | "learning" | "focus";
 type Card = {
@@ -35,13 +34,13 @@ async function initializeDatabase() {
   ]);
 }
 
-export async function GET() {
-  const user = await getChatGPTUser();
-  if (!user) return Response.json({ error: "请先登录" }, { status: 401 });
+export async function GET(request: Request) {
+  if (!hasAccess(request)) return Response.json({ error: "请先输入访问口令" }, { status: 401 });
+  const userId = "private-language-city";
   await initializeDatabase();
   const result = await env.DB.prepare(`SELECT id, category, chinese, english, japanese,
     tags_json, status, notes, created_at, updated_at
-    FROM language_cards WHERE user_id = ? ORDER BY updated_at DESC`).bind(user.userId).all();
+    FROM language_cards WHERE user_id = ? ORDER BY updated_at DESC`).bind(userId).all();
   const cards = result.results.map((row) => ({
     id: String(row.id),
     category: String(row.category),
@@ -58,8 +57,8 @@ export async function GET() {
 }
 
 export async function PUT(request: Request) {
-  const user = await getChatGPTUser();
-  if (!user) return Response.json({ error: "请先登录" }, { status: 401 });
+  if (!hasAccess(request)) return Response.json({ error: "请先输入访问口令" }, { status: 401 });
+  const userId = "private-language-city";
   await initializeDatabase();
   const cards = await request.json() as Card[];
   if (!Array.isArray(cards) || cards.length > 5000) return Response.json({ error: "卡片数据无效" }, { status: 400 });
@@ -67,14 +66,22 @@ export async function PUT(request: Request) {
   if (cards.some((card) => !card?.id || !allowedStatuses.has(card.status) || !Array.isArray(card.tags))) {
     return Response.json({ error: "卡片数据无效" }, { status: 400 });
   }
-  const statements = [env.DB.prepare("DELETE FROM language_cards WHERE user_id = ?").bind(user.userId)];
+  const statements = [env.DB.prepare("DELETE FROM language_cards WHERE user_id = ?").bind(userId)];
   for (const card of cards) {
     statements.push(env.DB.prepare(`INSERT INTO language_cards
       (user_id, id, category, chinese, english, japanese, tags_json, status, notes, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(user.userId, card.id, card.category, card.chinese, card.english, card.japanese,
+      .bind(userId, card.id, card.category, card.chinese, card.english, card.japanese,
         JSON.stringify(card.tags), card.status, card.notes || "", card.createdAt, card.updatedAt));
   }
   await env.DB.batch(statements);
   return Response.json({ saved: cards.length });
+}
+
+function hasAccess(request: Request) {
+  const secret = env.LANGUAGE_CITY_ACCESS_CODE;
+  if (!secret) return false;
+  const cookie = request.headers.get("cookie") || "";
+  const token = cookie.split(";").map((item) => item.trim()).find((item) => item.startsWith("lc_access="))?.slice(10);
+  return token === encodeURIComponent(secret);
 }
