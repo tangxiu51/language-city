@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, MouseEvent, TouchEvent, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, FormEvent, MouseEvent, TouchEvent, useEffect, useMemo, useRef, useState } from "react";
 
 type Status = "mastered" | "learning" | "focus";
 type Card = { id: string; category: string; chinese: string; english: string; japanese: string; tags: string[]; status: Status; notes: string; createdAt: string; updatedAt: string };
@@ -117,6 +117,8 @@ export default function Home() {
   const [accessCode, setAccessCode] = useState("");
   const [accessError, setAccessError] = useState("");
   const swipeStartX = useRef<number | null>(null);
+  const savedCardsRef = useRef<Card[]>([]);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -129,17 +131,20 @@ export default function Home() {
       if (!response.ok) throw new Error("cloud-load-failed");
       const cloudCards = (await response.json()) as Card[];
       if (cancelled) return;
+      let loadedCards: Card[];
       if (cloudCards.length) {
-        setCards(cloudCards.map(migrateCard));
+        loadedCards = cloudCards.map(migrateCard);
       } else {
         const saved = localStorage.getItem("language-city-cards-v1");
         let firstCards = seedCards;
         if (saved) try { firstCards = (JSON.parse(saved) as Card[]).map(migrateCard); } catch {}
-        setCards(firstCards);
+        loadedCards = firstCards;
         await fetch("/api/cards", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(firstCards) });
       }
+      setCards(loadedCards);
       setReady(true);
       setCloudReady(true);
+      savedCardsRef.current = loadedCards;
       setSaveState("saved");
     }
     loadCards().catch(() => setNotice("云端数据暂时无法读取，请刷新页面重试。"));
@@ -150,8 +155,13 @@ export default function Home() {
     localStorage.setItem("language-city-cards-v1", JSON.stringify(cards));
     setSaveState("saving");
     const timer = window.setTimeout(async () => {
-      const response = await fetch("/api/cards", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(cards) });
-      if (response.ok) setSaveState("saved");
+      const previous = new Map(savedCardsRef.current.map((card) => [card.id, card]));
+      const changed = cards.filter((card) => JSON.stringify(previous.get(card.id)) !== JSON.stringify(card));
+      const currentIds = new Set(cards.map((card) => card.id));
+      const deletedIds = savedCardsRef.current.filter((card) => !currentIds.has(card.id)).map((card) => card.id);
+      if (!changed.length && !deletedIds.length) { setSaveState("saved"); return; }
+      const response = await fetch("/api/cards", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ cards: changed, deletedIds }) });
+      if (response.ok) { savedCardsRef.current = cards; setSaveState("saved"); }
       else { setSaveState("error"); setNotice("云端保存失败，请检查网络后重试。 "); }
     }, 450);
     return () => window.clearTimeout(timer);
@@ -236,6 +246,27 @@ export default function Home() {
     setEditingCard(null);
     setNotice("卡片已删除");
   }
+  function exportBackup() {
+    const blob = new Blob([JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), cards }, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url; link.download = `language-city-backup-${new Date().toISOString().slice(0, 10)}.json`; link.click();
+    URL.revokeObjectURL(url);
+    setNotice(`已导出 ${cards.length} 张卡片`);
+  }
+  async function importBackup(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text()) as { cards?: Card[] } | Card[];
+      const imported = (Array.isArray(parsed) ? parsed : parsed.cards)?.map(migrateCard);
+      if (!imported?.length || imported.some((card) => !card.id || !card.english || !card.japanese)) throw new Error("invalid");
+      if (!window.confirm(`备份中有 ${imported.length} 张卡片。确定用这份备份替换当前语言库吗？`)) return;
+      setCards(imported);
+      setNotice(`已导入 ${imported.length} 张卡片，正在保存到云端`);
+    } catch { setNotice("导入失败：请选择 Language City 导出的 JSON 备份文件。"); }
+  }
   function moveSelectedCard(direction: -1 | 1) {
     if (selectedIndex < 0 || filtered.length < 2) return;
     const nextIndex = (selectedIndex + direction + filtered.length) % filtered.length;
@@ -307,7 +338,7 @@ export default function Home() {
   </form></main>;
 
   return <main>
-    <header className="topbar"><a className="brand" href="#top" onClick={(event) => { if (query || category !== "全部分类" || status !== "all") { event.preventDefault(); clearFilters(); } }}>LC</a><span>Language City · V1.0</span><span className={`cloudState ${saveState}`}>{saveState === "loading" ? "正在读取云端…" : saveState === "saving" ? "正在保存…" : saveState === "saved" ? "✓ 已保存到云端" : "保存失败"}</span>{(query || category !== "全部分类" || status !== "all") && <button className="topbarHome" onClick={clearFilters}>← 返回首页</button>}<button className="addButton compact" onClick={() => setAdding(true)}>＋ 添加学习内容</button></header>
+    <header className="topbar"><a className="brand" href="#top" onClick={(event) => { if (query || category !== "全部分类" || status !== "all") { event.preventDefault(); clearFilters(); } }}>LC</a><span>Language City · V1.0</span><span className={`cloudState ${saveState}`}>{saveState === "loading" ? "正在读取云端…" : saveState === "saving" ? "正在保存…" : saveState === "saved" ? "✓ 已保存到云端" : "保存失败"}</span><div className="backupActions"><button onClick={exportBackup}>导出备份</button><button onClick={() => importInputRef.current?.click()}>导入恢复</button><input ref={importInputRef} type="file" accept="application/json,.json" onChange={importBackup} /></div>{(query || category !== "全部分类" || status !== "all") && <button className="topbarHome" onClick={clearFilters}>← 返回首页</button>}<button className="addButton compact" onClick={() => setAdding(true)}>＋ 添加学习内容</button></header>
     <section className="hero" id="top">
       <p className="eyebrow">MY TRILINGUAL DICTIONARY</p><h1>Language City</h1><p className="subtitle">收藏语言，也收藏生活的片段。</p>
       <label className="search"><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索中文、English、日本語或标签" aria-label="搜索语言卡片" />{query && <button onClick={() => setQuery("")} aria-label="清空搜索">×</button>}</label>

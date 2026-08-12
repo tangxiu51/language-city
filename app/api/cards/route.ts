@@ -60,22 +60,29 @@ export async function PUT(request: Request) {
   if (!hasAccess(request)) return Response.json({ error: "请先输入访问口令" }, { status: 401 });
   const userId = "private-language-city";
   await initializeDatabase();
-  const cards = await request.json() as Card[];
-  if (!Array.isArray(cards) || cards.length > 5000) return Response.json({ error: "卡片数据无效" }, { status: 400 });
+  const payload = await request.json() as Card[] | { cards: Card[]; deletedIds: string[] };
+  const replaceAll = Array.isArray(payload);
+  const cards = replaceAll ? payload : payload.cards;
+  const deletedIds = replaceAll ? [] : payload.deletedIds;
+  if (!Array.isArray(cards) || !Array.isArray(deletedIds) || cards.length > 5000 || deletedIds.length > 5000) return Response.json({ error: "卡片数据无效" }, { status: 400 });
   const allowedStatuses = new Set(["mastered", "learning", "focus"]);
   if (cards.some((card) => !card?.id || !allowedStatuses.has(card.status) || !Array.isArray(card.tags))) {
     return Response.json({ error: "卡片数据无效" }, { status: 400 });
   }
-  const statements = [env.DB.prepare("DELETE FROM language_cards WHERE user_id = ?").bind(userId)];
+  const statements = replaceAll ? [env.DB.prepare("DELETE FROM language_cards WHERE user_id = ?").bind(userId)] : [];
+  for (const id of deletedIds) statements.push(env.DB.prepare("DELETE FROM language_cards WHERE user_id = ? AND id = ?").bind(userId, id));
   for (const card of cards) {
     statements.push(env.DB.prepare(`INSERT INTO language_cards
       (user_id, id, category, chinese, english, japanese, tags_json, status, notes, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(user_id, id) DO UPDATE SET category=excluded.category, chinese=excluded.chinese,
+      english=excluded.english, japanese=excluded.japanese, tags_json=excluded.tags_json,
+      status=excluded.status, notes=excluded.notes, updated_at=excluded.updated_at`)
       .bind(userId, card.id, card.category, card.chinese, card.english, card.japanese,
         JSON.stringify(card.tags), card.status, card.notes || "", card.createdAt, card.updatedAt));
   }
-  await env.DB.batch(statements);
-  return Response.json({ saved: cards.length });
+  if (statements.length) await env.DB.batch(statements);
+  return Response.json({ saved: cards.length, deleted: deletedIds.length });
 }
 
 function hasAccess(request: Request) {
