@@ -116,9 +116,13 @@ export default function Home() {
   const [accessRequired, setAccessRequired] = useState(false);
   const [accessCode, setAccessCode] = useState("");
   const [accessError, setAccessError] = useState("");
+  const [showSpeechDiagnostics, setShowSpeechDiagnostics] = useState(false);
+  const [voiceRevision, setVoiceRevision] = useState(0);
   const swipeStartX = useRef<number | null>(null);
   const savedCardsRef = useRef<Card[]>([]);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -167,6 +171,13 @@ export default function Home() {
     return () => window.clearTimeout(timer);
   }, [cards, ready, cloudReady]);
   useEffect(() => { if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js"); }, []);
+  useEffect(() => {
+    if (!("speechSynthesis" in window)) return;
+    const loadVoices = () => { voicesRef.current = window.speechSynthesis.getVoices(); setVoiceRevision((value) => value + 1); };
+    loadVoices();
+    window.speechSynthesis.addEventListener("voiceschanged", loadVoices);
+    return () => window.speechSynthesis.removeEventListener("voiceschanged", loadVoices);
+  }, []);
   useEffect(() => { if (!notice) return; const timer = window.setTimeout(() => setNotice(""), 3600); return () => window.clearTimeout(timer); }, [notice]);
 
   const filtered = useMemo(() => {
@@ -179,6 +190,9 @@ export default function Home() {
   const counts = useMemo(() => Object.fromEntries(statuses.map((item) => [item.value, cards.filter((card) => card.status === item.value).length])), [cards]);
   const activeMainCategory = categories.find((item) => category === item || category.startsWith(`${item} /`));
   const selectedIndex = selectedCard ? filtered.findIndex((card) => card.id === selectedCard.id) : -1;
+  const detectedVoices = voiceRevision >= 0 ? voicesRef.current : [];
+  const englishVoices = detectedVoices.filter((voice) => voice.lang.toLowerCase().startsWith("en"));
+  const japaneseVoices = detectedVoices.filter((voice) => voice.lang.toLowerCase().startsWith("ja"));
 
   function speak(text: string, lang: string) {
     if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
@@ -186,18 +200,33 @@ export default function Home() {
       return;
     }
     const engine = window.speechSynthesis;
-    engine.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = lang;
     utterance.rate = 0.92;
+    utterance.pitch = 1;
     utterance.volume = 1;
     const language = lang.toLowerCase().split("-")[0];
-    const voice = engine.getVoices().find((item) => item.lang.toLowerCase().startsWith(language));
+    const voices = voicesRef.current.length ? voicesRef.current : engine.getVoices();
+    const voice = voices.find((item) => item.lang.toLowerCase() === lang.toLowerCase())
+      ?? voices.find((item) => item.lang.toLowerCase().startsWith(language));
     if (voice) utterance.voice = voice;
-    utterance.onerror = () => setNotice("没有成功发声。请调高手机媒体音量，并检查系统是否安装了英语或日语语音。 ");
+    utteranceRef.current = utterance;
+    let started = false;
+    utterance.onstart = () => { started = true; setNotice(lang === "ja-JP" ? "正在朗读日语" : "正在朗读英语"); };
+    utterance.onend = () => { utteranceRef.current = null; };
+    utterance.onerror = (event) => {
+      utteranceRef.current = null;
+      setNotice(`朗读失败（${event.error || "系统未响应"}）。请检查小米“文字转语音输出”设置和对应语音包。`);
+    };
+    engine.cancel();
     engine.resume();
     engine.speak(utterance);
     window.setTimeout(() => engine.resume(), 120);
+    window.setTimeout(() => {
+      if (!started && !engine.speaking && !engine.pending) {
+        setNotice(voices.length ? "手机语音引擎没有启动，请检查小米文字转语音设置。" : "手机没有向浏览器提供可用语音，请安装并启用文字转语音引擎及英语、日语语音包。");
+      }
+    }, 1600);
   }
   async function unlock(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -338,7 +367,7 @@ export default function Home() {
   </form></main>;
 
   return <main>
-    <header className="topbar"><a className="brand" href="#top" onClick={(event) => { if (query || category !== "全部分类" || status !== "all") { event.preventDefault(); clearFilters(); } }}>LC</a><span>Language City · V1.0</span><span className={`cloudState ${saveState}`}>{saveState === "loading" ? "正在读取云端…" : saveState === "saving" ? "正在保存…" : saveState === "saved" ? "✓ 已保存到云端" : "保存失败"}</span><div className="backupActions"><button onClick={exportBackup}>导出备份</button><button onClick={() => importInputRef.current?.click()}>导入恢复</button><input ref={importInputRef} type="file" accept="application/json,.json" onChange={importBackup} /></div>{(query || category !== "全部分类" || status !== "all") && <button className="topbarHome" onClick={clearFilters}>← 返回首页</button>}<button className="addButton compact" onClick={() => setAdding(true)}>＋ 添加学习内容</button></header>
+    <header className="topbar"><a className="brand" href="#top" onClick={(event) => { if (query || category !== "全部分类" || status !== "all") { event.preventDefault(); clearFilters(); } }}>LC</a><span>Language City · V1.0</span><span className={`cloudState ${saveState}`}>{saveState === "loading" ? "正在读取云端…" : saveState === "saving" ? "正在保存…" : saveState === "saved" ? "✓ 已保存到云端" : "保存失败"}</span><div className="backupActions"><button onClick={() => setShowSpeechDiagnostics(true)}>朗读诊断</button><button onClick={exportBackup}>导出备份</button><button onClick={() => importInputRef.current?.click()}>导入恢复</button><input ref={importInputRef} type="file" accept="application/json,.json" onChange={importBackup} /></div>{(query || category !== "全部分类" || status !== "all") && <button className="topbarHome" onClick={clearFilters}>← 返回首页</button>}<button className="addButton compact" onClick={() => setAdding(true)}>＋ 添加学习内容</button></header>
     <section className="hero" id="top">
       <p className="eyebrow">MY TRILINGUAL DICTIONARY</p><h1>Language City</h1><p className="subtitle">收藏语言，也收藏生活的片段。</p>
       <label className="search"><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索中文、English、日本語或标签" aria-label="搜索语言卡片" />{query && <button onClick={() => setQuery("")} aria-label="清空搜索">×</button>}</label>
@@ -400,6 +429,12 @@ export default function Home() {
       <label>笔记<textarea rows={3} value={editingCard.notes} onChange={(event) => setEditingCard({ ...editingCard, notes: event.target.value })} /></label>
       <div className="formActions"><button type="button" className="delete" onClick={deleteSelectedCard}>删除卡片</button><button type="button" onClick={() => setEditingCard(null)}>取消</button><button type="submit" className="primary">保存修改</button></div>
     </form></div>}
+    {showSpeechDiagnostics && <div className="modalBackdrop"><section className="cardForm speechDiagnostics" role="dialog" aria-modal="true" aria-label="朗读诊断">
+      <div className="formHeader"><div><p className="eyebrow">SPEECH DIAGNOSTICS</p><h2>免费系统朗读诊断</h2></div><button onClick={() => setShowSpeechDiagnostics(false)} aria-label="关闭">×</button></div>
+      <dl><div><dt>浏览器朗读接口</dt><dd>{typeof window !== "undefined" && "speechSynthesis" in window ? "✓ 支持" : "✕ 不支持"}</dd></div><div><dt>检测到的全部声音</dt><dd>{detectedVoices.length} 个</dd></div><div><dt>英语声音</dt><dd>{englishVoices.length} 个</dd></div><div><dt>日语声音</dt><dd>{japaneseVoices.length} 个</dd></div></dl>
+      <div className="diagnosticTests"><button onClick={() => speak("This is an English speech test.", "en-US")}>🔊 测试英语</button><button onClick={() => speak("これは日本語の音声テストです。", "ja-JP")}>🔊 测试日语</button></div>
+      <p className="diagnosticHelp">如果接口显示支持，但英语或日语声音为 0，请在小米设置中搜索“文字转语音输出”，启用语音引擎并安装对应语言。如果数量不为 0 仍无声，请把本页显示的数字和点击后的提示告诉我。</p>
+    </section></div>}
     {notice && <div className="toast" role="status">✓ {notice}</div>}
     <footer><span>Language City</span><p>中 · 英 · 日，慢慢积累，长久使用。</p></footer>
   </main>;

@@ -30,6 +30,13 @@ button { color:inherit; }
 .backupActions { display:flex; gap:5px; }
 .backupActions button { padding:7px 9px; border:1px solid var(--line); border-radius:999px; background:var(--paper); color:var(--blue); font-size:10px; cursor:pointer; }
 .backupActions input { display:none; }
+.speechDiagnostics dl { margin:0; border-top:1px solid var(--line); }
+.speechDiagnostics dl div { display:flex; justify-content:space-between; gap:20px; padding:14px 0; border-bottom:1px solid var(--line); }
+.speechDiagnostics dt { color:var(--muted); }
+.speechDiagnostics dd { margin:0; font-weight:600; }
+.diagnosticTests { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:24px; }
+.diagnosticTests button { padding:13px; border:1px solid var(--line); border-radius:5px; background:white; color:var(--blue); cursor:pointer; }
+.diagnosticHelp { margin:20px 0 0; color:var(--muted); font-size:13px; line-height:1.7; }
 .hero { max-width:1040px; margin:auto; padding:92px 24px 76px; }
 .eyebrow { margin:0 0 13px; color:var(--blue); font-size:11px; font-weight:700; letter-spacing:.18em; }
 h1 { margin:0; font:500 clamp(50px,9vw,96px)/.98 Georgia,"Times New Roman",serif; letter-spacing:-.055em; }
