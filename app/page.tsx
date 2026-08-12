@@ -109,14 +109,44 @@ export default function Home() {
   const [previewCards, setPreviewCards] = useState<Card[] | null>(null);
   const [selectedCard, setSelectedCard] = useState<Card | null>(null);
   const [notice, setNotice] = useState("");
+  const [cloudReady, setCloudReady] = useState(false);
   const swipeStartX = useRef<number | null>(null);
 
   useEffect(() => {
-    const saved = localStorage.getItem("language-city-cards-v1");
-    if (saved) try { setCards((JSON.parse(saved) as Card[]).map(migrateCard)); } catch {}
-    setReady(true);
+    let cancelled = false;
+    async function loadCards() {
+      const response = await fetch("/api/cards", { cache: "no-store" });
+      if (response.status === 401) {
+        window.location.href = "/signin-with-chatgpt?return_to=%2F";
+        return;
+      }
+      if (!response.ok) throw new Error("cloud-load-failed");
+      const cloudCards = (await response.json()) as Card[];
+      if (cancelled) return;
+      if (cloudCards.length) {
+        setCards(cloudCards.map(migrateCard));
+      } else {
+        const saved = localStorage.getItem("language-city-cards-v1");
+        let firstCards = seedCards;
+        if (saved) try { firstCards = (JSON.parse(saved) as Card[]).map(migrateCard); } catch {}
+        setCards(firstCards);
+        await fetch("/api/cards", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(firstCards) });
+      }
+      setReady(true);
+      setCloudReady(true);
+    }
+    loadCards().catch(() => setNotice("云端数据暂时无法读取，请刷新页面重试。"));
+    return () => { cancelled = true; };
   }, []);
-  useEffect(() => { if (ready) localStorage.setItem("language-city-cards-v1", JSON.stringify(cards)); }, [cards, ready]);
+  useEffect(() => {
+    if (!ready || !cloudReady) return;
+    localStorage.setItem("language-city-cards-v1", JSON.stringify(cards));
+    const timer = window.setTimeout(async () => {
+      const response = await fetch("/api/cards", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(cards) });
+      if (!response.ok) setNotice("云端保存失败，请检查网络后重试。 ");
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [cards, ready, cloudReady]);
   useEffect(() => { if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js"); }, []);
   useEffect(() => { if (!notice) return; const timer = window.setTimeout(() => setNotice(""), 3600); return () => window.clearTimeout(timer); }, [notice]);
 
