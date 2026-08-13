@@ -20,6 +20,12 @@ export async function POST(request: Request) {
 
   const speechKey = env.AZURE_SPEECH_KEY;
   const speechRegion = env.AZURE_SPEECH_REGION || "japaneast";
+  const audioStore = (env as typeof env & { AUDIO?: R2Bucket }).AUDIO;
+  const cacheKey = audioStore ? await getCacheKey(language, voices[language], normalized) : "";
+  if (audioStore) {
+    const cached = await audioStore.get(cacheKey);
+    if (cached) return audioResponse(cached.body, "HIT");
+  }
   if (!speechKey) {
     return Response.json({ error: "在线朗读尚未完成安全配置" }, { status: 503 });
   }
@@ -52,13 +58,19 @@ export async function POST(request: Request) {
     return Response.json({ error: message, code: `AzureSpeech${response.status}` }, { status: 502 });
   }
 
-  return new Response(response.body, {
-    headers: {
-      "content-type": "audio/mpeg",
-      "cache-control": "private, max-age=31536000, immutable",
-      "x-content-type-options": "nosniff",
-    },
-  });
+  const audio = await response.arrayBuffer();
+  if (audioStore) await audioStore.put(cacheKey, audio, { httpMetadata: { contentType: "audio/mpeg", cacheControl: "private, max-age=31536000, immutable" } });
+  return audioResponse(audio, "MISS");
+}
+
+function audioResponse(body: BodyInit, cache: "HIT" | "MISS") {
+  return new Response(body, { headers: { "content-type": "audio/mpeg", "cache-control": "private, max-age=31536000, immutable", "x-content-type-options": "nosniff", "x-language-city-audio-cache": cache } });
+}
+
+async function getCacheKey(language: string, voice: string, text: string) {
+  const input = new TextEncoder().encode(`${language}\n${voice}\n${text}`);
+  const digest = await crypto.subtle.digest("SHA-256", input);
+  return `speech/${language}/${[...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("")}.mp3`;
 }
 
 function escapeXml(value: string) {
