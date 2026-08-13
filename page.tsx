@@ -116,7 +116,7 @@ export default function Home() {
   const [accessRequired, setAccessRequired] = useState(false);
   const [accessCode, setAccessCode] = useState("");
   const [accessError, setAccessError] = useState("");
-  const [showSpeechDiagnostics, setShowSpeechDiagnostics] = useState(false);
+  const [organizing, setOrganizing] = useState(false);
   const [voiceRevision, setVoiceRevision] = useState(0);
   const swipeStartX = useRef<number | null>(null);
   const savedCardsRef = useRef<Card[]>([]);
@@ -338,11 +338,25 @@ export default function Home() {
     setSelectedCard(null);
     window.setTimeout(() => document.getElementById("library")?.scrollIntoView({ behavior: "smooth" }), 0);
   }
-  function organize(event: FormEvent<HTMLFormElement>) {
+  async function organize(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const raw = rawDraft.trim();
     if (!raw) return;
-    const candidates = simulatedCards(raw, addStatus);
+    setOrganizing(true);
+    setNotice("AI 正在整理学习内容，请稍候…");
+    let candidates: Card[];
+    try {
+      const response = await fetch("/api/organize", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ raw, status: addStatus }) });
+      const result = await response.json() as { cards?: Card[]; warnings?: string[]; error?: string };
+      if (!response.ok || !result.cards) throw new Error(result.error || "AI 整理失败");
+      candidates = result.cards;
+      setNotice(result.warnings?.length ? `AI 整理完成；另有 ${result.warnings.length} 条内容需要检查。` : `AI 已整理出 ${candidates.length} 张卡片。`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "AI 整理失败，请稍后重试");
+      return;
+    } finally {
+      setOrganizing(false);
+    }
     const normalize = (value: string) => value.toLocaleLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "");
     const known = new Set(cards.flatMap((card) => [normalize(card.english), normalize(card.japanese)]).filter(Boolean));
     const accepted: Card[] = [];
@@ -382,7 +396,7 @@ export default function Home() {
   </form></main>;
 
   return <main>
-    <header className="topbar"><a className="brand" href="#top" onClick={(event) => { if (query || category !== "全部分类" || status !== "all") { event.preventDefault(); clearFilters(); } }}>LC</a><span>Language City · V1.0</span><span className={`cloudState ${saveState}`}>{saveState === "loading" ? "正在读取云端…" : saveState === "saving" ? "正在保存…" : saveState === "saved" ? "✓ 已保存到云端" : "保存失败"}</span><div className="backupActions"><button onClick={() => setShowSpeechDiagnostics(true)}>朗读诊断</button><button onClick={exportBackup}>导出备份</button><button onClick={() => importInputRef.current?.click()}>导入恢复</button><input ref={importInputRef} type="file" accept="application/json,.json" onChange={importBackup} /></div>{(query || category !== "全部分类" || status !== "all") && <button className="topbarHome" onClick={clearFilters}>← 返回首页</button>}<button className="addButton compact" onClick={() => setAdding(true)}>＋ 添加学习内容</button></header>
+    <header className="topbar"><a className="brand" href="#top" onClick={(event) => { if (query || category !== "全部分类" || status !== "all") { event.preventDefault(); clearFilters(); } }}>LC</a><span>Language City · V1.0</span><span className={`cloudState ${saveState}`}>{saveState === "loading" ? "正在读取云端…" : saveState === "saving" ? "正在保存…" : saveState === "saved" ? "✓ 已保存到云端" : "保存失败"}</span><div className="backupActions"><button onClick={exportBackup}>导出备份</button><button onClick={() => importInputRef.current?.click()}>导入恢复</button><input ref={importInputRef} type="file" accept="application/json,.json" onChange={importBackup} /></div>{(query || category !== "全部分类" || status !== "all") && <button className="topbarHome" onClick={clearFilters}>← 返回首页</button>}<button className="addButton compact" onClick={() => setAdding(true)}>＋ 添加学习内容</button></header>
     <section className="hero" id="top">
       <p className="eyebrow">MY TRILINGUAL DICTIONARY</p><h1>Language City</h1><p className="subtitle">收藏语言，也收藏生活的片段。</p>
       <label className="search"><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索中文、English、日本語或标签" aria-label="搜索语言卡片" />{query && <button onClick={() => setQuery("")} aria-label="清空搜索">×</button>}</label>
@@ -409,7 +423,7 @@ export default function Home() {
       <p className="formIntro">粘贴每天收集的英文和日文内容。后续 AI 会自动拆分句子、补充中文、分类并生成标签。</p>
       <fieldset className="statusChooser"><legend>学习状态</legend>{statuses.map((item) => <label key={item.value}><input type="radio" name="status" value={item.value} checked={addStatus === item.value} onChange={() => setAddStatus(item.value)} /><span>{item.dot} {item.label}</span></label>)}</fieldset>
       <label className="rawInputLabel">原始学习内容<textarea name="raw" rows={12} required autoFocus value={rawDraft} onChange={(event) => setRawDraft(event.target.value)} placeholder={"English sentence.\n日本語 sentence.\n\n可以一次粘贴多组内容。"} /></label>
-      <div className="formActions"><button type="button" onClick={() => setAdding(false)}>取消</button><button className="primary" type="submit">开始整理</button></div>
+      <div className="formActions"><button type="button" onClick={() => setAdding(false)} disabled={organizing}>取消</button><button className="primary" type="submit" disabled={organizing}>{organizing ? "AI 正在整理…" : "开始整理"}</button></div>
     </form></div>}
 
     {previewCards && <div className="organizePage" role="dialog" aria-modal="true" aria-label="整理结果预览">
@@ -444,12 +458,6 @@ export default function Home() {
       <label>笔记<textarea rows={3} value={editingCard.notes} onChange={(event) => setEditingCard({ ...editingCard, notes: event.target.value })} /></label>
       <div className="formActions"><button type="button" className="delete" onClick={deleteSelectedCard}>删除卡片</button><button type="button" onClick={() => setEditingCard(null)}>取消</button><button type="submit" className="primary">保存修改</button></div>
     </form></div>}
-    {showSpeechDiagnostics && <div className="modalBackdrop"><section className="cardForm speechDiagnostics" role="dialog" aria-modal="true" aria-label="朗读诊断">
-      <div className="formHeader"><div><p className="eyebrow">SPEECH DIAGNOSTICS</p><h2>免费系统朗读诊断</h2></div><button onClick={() => setShowSpeechDiagnostics(false)} aria-label="关闭">×</button></div>
-      <dl><div><dt>浏览器朗读接口</dt><dd>{typeof window !== "undefined" && "speechSynthesis" in window ? "✓ 支持" : "✕ 不支持"}</dd></div><div><dt>检测到的全部声音</dt><dd>{detectedVoices.length} 个</dd></div><div><dt>英语声音</dt><dd>{englishVoices.length} 个</dd></div><div><dt>日语声音</dt><dd>{japaneseVoices.length} 个</dd></div></dl>
-      <div className="diagnosticTests"><button onClick={() => speak("This is an English speech test.", "en-US")}>🔊 测试英语</button><button onClick={() => speak("これは日本語の音声テストです。", "ja-JP")}>🔊 测试日语</button></div>
-      <p className="diagnosticHelp">如果接口显示支持，但英语或日语声音为 0，请在小米设置中搜索“文字转语音输出”，启用语音引擎并安装对应语言。如果数量不为 0 仍无声，请把本页显示的数字和点击后的提示告诉我。</p>
-    </section></div>}
     {notice && <div className="toast" role="status">✓ {notice}</div>}
     <footer><span>Language City</span><p>中 · 英 · 日，慢慢积累，长久使用。</p></footer>
   </main>;
