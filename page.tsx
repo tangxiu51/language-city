@@ -449,7 +449,7 @@ export default function Home() {
         <div className="studyPager"><button onClick={() => moveSelectedCard(-1)} disabled={filtered.length < 2}>← 上一张</button><span>在卡片上左右滑动切换</span><button onClick={() => moveSelectedCard(1)} disabled={filtered.length < 2}>下一张 →</button></div>
       </article>
     </div>}
-    {editingCard && <div className="modalBackdrop"><form className="cardForm editCardForm" onSubmit={saveCardEdits}>
+    {editingCard && <div className="modalBackdrop editModal"><form className="cardForm editCardForm" onSubmit={saveCardEdits}>
       <div className="formHeader"><div><p className="eyebrow">EDIT LANGUAGE CARD</p><h2>编辑语言卡片</h2></div><button type="button" onClick={() => setEditingCard(null)} aria-label="关闭">×</button></div>
       <label>English<textarea rows={3} value={editingCard.english} onChange={(event) => setEditingCard({ ...editingCard, english: event.target.value })} required /></label>
       <label>日本語<textarea rows={3} value={editingCard.japanese} onChange={(event) => setEditingCard({ ...editingCard, japanese: event.target.value })} required /></label>
