@@ -170,7 +170,7 @@ export default function Home() {
     }, 450);
     return () => window.clearTimeout(timer);
   }, [cards, ready, cloudReady]);
-  useEffect(() => { if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js"); }, []);
+  useEffect(() => { if ("serviceWorker" in navigator) navigator.serviceWorker.getRegistrations().then((items) => items.forEach((item) => item.unregister())); }, []);
   useEffect(() => {
     if (!("speechSynthesis" in window)) return;
     const loadVoices = () => { voicesRef.current = window.speechSynthesis.getVoices(); setVoiceRevision((value) => value + 1); };
@@ -444,7 +444,7 @@ export default function Home() {
       <article className="studyCard" role="dialog" aria-modal="true" aria-label="语言卡片学习" tabIndex={0} onMouseDown={(event) => event.stopPropagation()} onTouchStart={beginSwipe} onTouchEnd={finishSwipe} onKeyDown={(event) => { if (event.key === "ArrowLeft") moveSelectedCard(-1); if (event.key === "ArrowRight") moveSelectedCard(1); if (event.key === "Escape") setSelectedCard(null); }}>
         <div className="studyToolbar"><span>{selectedIndex + 1} / {filtered.length}</span><div><button className="editCardButton" onClick={() => setEditingCard({ ...selectedCard, tags: [...selectedCard.tags] })}>编辑</button><button onClick={() => setSelectedCard(null)} aria-label="关闭卡片">×</button></div></div>
         <div className="cardMeta"><span className="categoryLabel">{selectedCard.category}</span><button className="statusPill detailStatusButton" onClick={cycleSelectedStatus} title="点击切换学习状态">{statuses.find((item) => item.value === selectedCard.status)?.dot} {statuses.find((item) => item.value === selectedCard.status)?.label}</button></div>
-        <p className="eyebrow detailEyebrow">LANGUAGE CARD</p><div className="detailLanguage"><span>ENGLISH</span><p lang="en">{selectedCard.english}</p><button className="speak" onClick={() => speak(selectedCard.english, "en-US")}>🔊 朗读 English</button></div><div className="detailLanguage"><span>日本語</span><p lang="ja">{selectedCard.japanese}</p><button className="speak" onClick={() => speak(selectedCard.japanese, "ja-JP")}>🔊 朗读 日本語</button></div><div className="detailLanguage"><span>中文</span><p>{selectedCard.chinese}</p></div>
+        <p className="eyebrow detailEyebrow">LANGUAGE CARD</p><div className="detailLanguage"><span>ENGLISH</span><p lang="en">{selectedCard.english}</p><button className="speak" onClick={() => speak(selectedCard.english, "en-US")}>🔊 朗读 English</button></div><div className="detailLanguage"><span>日本語</span><p lang="ja">{selectedCard.japanese}</p><button className="speak" onClick={() => speak(selectedCard.japanese, "ja-JP")}>🔊 朗读 日本語</button></div><div className="detailLanguage detailChinese"><span>中文</span><p>{selectedCard.chinese}</p></div>
         {selectedCard.tags.length > 0 && <div className="tags detailTags">{selectedCard.tags.map((tag) => <button key={tag} onClick={() => filterByTag(tag)}>#{tag}</button>)}</div>}{selectedCard.notes && selectedCard.notes !== "由本地规则模拟整理" && <p className="notes">笔记 · {selectedCard.notes}</p>}
         <div className="studyPager"><button onClick={() => moveSelectedCard(-1)} disabled={filtered.length < 2}>← 上一张</button><span>在卡片上左右滑动切换</span><button onClick={() => moveSelectedCard(1)} disabled={filtered.length < 2}>下一张 →</button></div>
       </article>

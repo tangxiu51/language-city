@@ -121,8 +121,8 @@ h1 { margin:0; font:500 clamp(50px,9vw,96px)/.98 Georgia,"Times New Roman",serif
 .detailStatusButton { flex:0 0 auto; }
 .detailEyebrow { margin-top:30px; }
 .detailLanguage { padding:24px 0; border-bottom:1px solid var(--line); }
-.detailLanguage:last-of-type { border-bottom:0; }
-.detailTags { margin-top:0; }
+.detailChinese { border-bottom:0; }
+.detailTags { margin-top:0; border-top:1px solid var(--line); }
 .detailLanguage>span { color:var(--blue); font-size:10px; font-weight:700; letter-spacing:.14em; }
 .detailLanguage p { margin:9px 0 14px; font:400 clamp(18px,3vw,25px)/1.65 Georgia,"Noto Serif SC","Yu Mincho",serif; }
 .studyCard .tags button { color:var(--blue); font-size:12px; }
