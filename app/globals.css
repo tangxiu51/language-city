@@ -175,16 +175,20 @@ footer p { margin:0; }
 .repairBanner span { margin-top:6px; color:var(--muted); font-size:12px; }
 .repairBanner button { flex:0 0 auto; padding:10px 14px; border:0; border-radius:999px; background:var(--blue); color:white; cursor:pointer; }
 .repairBanner button:disabled { opacity:.5; }
+.repairBannerTop { max-width:992px; margin:0 auto 28px; }
 @media (max-width:700px) { .topbar{height:58px;padding:0 12px}.topbar>span{display:none}.topbar .cloudState{display:block;margin-left:auto;font-size:10px}.topbarHome{margin-left:0;padding:8px 11px}.topbarHome+.addButton{margin-left:0}.hero{padding:62px 18px 48px}.hero h1{font-size:54px}.subtitle{margin:16px 0 30px}.search{height:56px;padding:0 15px}.overview,.categories,.library{padding:42px 18px}.statusGrid{grid-template-columns:repeat(2,1fr)}.statusGrid button{min-height:92px;padding:17px}.cardList{grid-template-columns:1fr}.languageCard{padding:23px}.floatingAdd{right:18px;bottom:18px}.modalBackdrop{padding:0;align-items:end}.cardForm{max-height:92vh;border-radius:12px 12px 0 0;padding:24px 20px calc(24px + env(safe-area-inset-bottom))}footer{display:block;padding:35px 18px 90px}footer p{margin-top:10px}.compact{padding:9px 11px}.sectionTitle h2{font-size:25px}.sectionTitle{align-items:flex-start}.resultActions{flex-direction:column;align-items:flex-end}.statusChooser label{display:block;margin-right:0}.studyOverlay{padding:14px}.studyCard{width:100%;max-height:calc(100dvh - 28px);padding:22px 19px 24px;border-radius:14px}.studyToolbar{margin-bottom:15px}.studyCard .cardMeta{align-items:flex-start;flex-direction:column}.detailLanguage p{font-size:18px}.studyPager{grid-template-columns:auto auto;justify-content:space-between}.studyPager span{grid-column:1/-1;grid-row:1}.toast{bottom:20px;border-radius:8px}.organizeNav{height:auto;min-height:58px;padding:10px 16px;grid-template-columns:1fr auto}.organizeNav>span{display:none}.organizeContent{padding:36px 16px 80px}.organizeHeading{align-items:flex-start}.organizeHeading strong{padding-top:25px}.previewCard{grid-template-columns:1fr;padding:22px;gap:20px}.previewLanguages{grid-template-columns:1fr;gap:18px}.previewTags{grid-column:1}.previewActions{position:sticky;bottom:12px;padding:10px;border-radius:8px;background:rgba(247,247,245,.94);box-shadow:0 8px 24px rgba(0,0,0,.08)}.previewActions button{flex:1}.savePreviewTop{white-space:nowrap} }
 @media (max-width:700px) {
-  .topbar { height:auto; padding:0 12px; }
-  .topbarPrimary { height:58px; }
-  .topbarSecondary { position:static; min-height:43px; padding:6px 0; border-top:1px solid var(--line); }
-  .brandName { display:block; font-size:12px; }
-  .topbar .cloudState { margin-left:auto; font-size:10px; }
-  .topbar .addButton { margin-left:0; padding:9px 12px; font-size:11px; }
-  .topbarHome { margin-left:auto; padding:7px 10px; font-size:11px; }
-  .repairBanner { align-items:flex-start; flex-direction:column; }
-  .repairBanner button { width:100%; }
+  .topbar { display:block!important; height:auto!important; min-height:0; padding:0 14px!important; overflow:visible; }
+  .topbarPrimary { display:grid!important; grid-template-columns:38px minmax(70px,1fr) auto; align-items:center; gap:10px; width:100%; height:60px!important; }
+  .topbarPrimary .brand { width:36px; height:36px; flex:none; overflow:visible; }
+  .brandName { display:none!important; }
+  .topbar .cloudState { display:block!important; min-width:0; margin:0!important; font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .topbar .addButton { width:auto; margin:0!important; padding:10px 13px; font-size:11px; white-space:nowrap; }
+  .topbarSecondary { position:static!important; display:flex!important; align-items:center; width:100%; min-height:42px; padding:6px 0 8px; border-top:1px solid var(--line); }
+  .backupActions { display:flex; gap:7px; }
+  .backupActions button { padding:7px 10px; }
+  .topbarHome { margin-left:auto!important; padding:7px 10px; font-size:11px; }
+  .repairBanner { align-items:stretch; flex-direction:column; margin-left:18px; margin-right:18px; padding:18px; }
+  .repairBanner button { display:block; width:100%; min-height:44px; font-weight:600; }
 }
 @media (prefers-reduced-motion:reduce) { * { scroll-behavior:auto!important; transition:none!important; } }
