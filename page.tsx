@@ -107,8 +107,6 @@ export default function Home() {
   const [rawDraft, setRawDraft] = useState("");
   const [addStatus, setAddStatus] = useState<Status>("learning");
   const [previewCards, setPreviewCards] = useState<Card[] | null>(null);
-  const [repairPreviewCards, setRepairPreviewCards] = useState<Card[] | null>(null);
-  const [repairing, setRepairing] = useState(false);
   const [duplicateCards, setDuplicateCards] = useState<Card[]>([]);
   const [selectedCard, setSelectedCard] = useState<Card | null>(null);
   const [notice, setNotice] = useState("");
@@ -190,7 +188,6 @@ export default function Home() {
       .sort((first, second) => priority[first.status] - priority[second.status]);
   }, [cards, query, category, status]);
   const counts = useMemo(() => Object.fromEntries(statuses.map((item) => [item.value, cards.filter((card) => card.status === item.value).length])), [cards]);
-  const legacyCards = useMemo(() => cards.filter((card) => card.chinese.includes("待真实 AI 接入后生成") || card.chinese.includes("模拟结果")), [cards]);
   const activeMainCategory = categories.find((item) => category === item || category.startsWith(`${item} /`));
   const selectedIndex = selectedCard ? filtered.findIndex((card) => card.id === selectedCard.id) : -1;
   const detectedVoices = voiceRevision >= 0 ? voicesRef.current : [];
@@ -390,26 +387,6 @@ export default function Home() {
     setNotice(`已保存 ${previewCards.length} 张语言卡片。`);
     window.setTimeout(() => document.getElementById("library")?.scrollIntoView({ behavior: "smooth" }), 0);
   }
-  async function repairLegacyCards() {
-    if (!legacyCards.length) return;
-    setRepairing(true);
-    setNotice(`AI 正在完善 ${legacyCards.length} 张旧卡片…`);
-    try {
-      const response = await fetch("/api/repair", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cards: legacyCards }) });
-      const result = await response.json() as { cards?: Card[]; error?: string };
-      if (!response.ok || !result.cards) throw new Error(result.error || "旧卡片完善失败");
-      setRepairPreviewCards(result.cards);
-      setNotice(`已生成 ${result.cards.length} 张旧卡片的完善预览。`);
-    } catch (error) { setNotice(error instanceof Error ? error.message : "旧卡片完善失败，请稍后重试"); }
-    finally { setRepairing(false); }
-  }
-  function confirmRepair() {
-    if (!repairPreviewCards?.length) return;
-    const repaired = new Map(repairPreviewCards.map((card) => [card.id, card]));
-    setCards((items) => items.map((card) => repaired.get(card.id) || card));
-    setRepairPreviewCards(null);
-    setNotice(`已完善 ${repairPreviewCards.length} 张旧卡片，并保存到云端。`);
-  }
 
   if (accessRequired) return <main className="accessPage"><form className="accessCard" onSubmit={unlock}>
     <span className="accessMark">LC</span><p className="eyebrow">PRIVATE LANGUAGE LIBRARY</p><h1>Language City</h1>
@@ -419,12 +396,11 @@ export default function Home() {
   </form></main>;
 
   return <main>
-    <header className="topbar"><div className="topbarPrimary"><a className="brand" href="#top" onClick={(event) => { if (query || category !== "全部分类" || status !== "all") { event.preventDefault(); clearFilters(); } }}>LC</a><span className="brandName">Language City</span><span className={`cloudState ${saveState}`}>{saveState === "loading" ? "正在读取云端…" : saveState === "saving" ? "正在保存…" : saveState === "saved" ? "✓ 已保存到云端" : "保存失败"}</span><button className="addButton compact" onClick={() => setAdding(true)}>＋ 添加学习内容</button></div><div className="topbarSecondary"><div className="backupActions"><button onClick={exportBackup}>导出备份</button><button onClick={() => importInputRef.current?.click()}>导入恢复</button><input ref={importInputRef} type="file" accept="application/json,.json" onChange={importBackup} /></div>{(query || category !== "全部分类" || status !== "all") && <button className="topbarHome" onClick={clearFilters}>← 返回首页</button>}</div></header>
+    <header className="topbar"><div className="topbarPrimary"><a className="brand" href="#top" onClick={(event) => { if (query || category !== "全部分类" || status !== "all") { event.preventDefault(); clearFilters(); } }}>LC</a><span className="brandName">Language City</span><span className={`cloudState ${saveState}`}>{saveState === "loading" ? "正在读取云端…" : saveState === "saving" ? "正在保存…" : saveState === "saved" ? "✓ 已保存到云端" : "保存失败"}</span></div><div className="topbarSecondary"><div className="backupActions"><button onClick={exportBackup}>导出备份</button><button onClick={() => importInputRef.current?.click()}>导入恢复</button><input ref={importInputRef} type="file" accept="application/json,.json" onChange={importBackup} /></div>{(query || category !== "全部分类" || status !== "all") && <button className="topbarHome" onClick={clearFilters}>← 返回首页</button>}</div></header>
     <section className="hero" id="top">
       <p className="eyebrow">MY TRILINGUAL DICTIONARY</p><h1>Language City</h1><p className="subtitle">收藏语言，也收藏生活的片段。</p>
       <label className="search"><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索中文、English、日本語或标签" aria-label="搜索语言卡片" />{query && <button onClick={() => setQuery("")} aria-label="清空搜索">×</button>}</label>
     </section>
-    {legacyCards.length > 0 && <aside className="repairBanner repairBannerTop"><div><strong>发现 {legacyCards.length} 张旧卡片需要完善中文释义</strong><span>AI 会补充中文、分类和标签；确认预览后才会覆盖旧内容。</span></div><button onClick={repairLegacyCards} disabled={repairing}>{repairing ? "AI 正在完善…" : "立即完善旧卡片"}</button></aside>}
     <section className="overview" aria-label="学习状态">
       <div className="sectionTitle"><div><p className="eyebrow">LEARNING STATUS</p><h2>学习状态</h2></div><span>{cards.length} 张卡片</span></div>
       <div className="statusGrid"><button className={status === "all" ? "active" : ""} onClick={() => setStatus("all")}><strong>{cards.length}</strong><span>全部表达</span></button>{statuses.map((item) => <button key={item.value} className={status === item.value ? "active" : ""} onClick={() => setStatus(status === item.value ? "all" : item.value)}><strong>{counts[item.value]}</strong><span>{item.dot} {item.label}</span></button>)}</div>
@@ -463,7 +439,6 @@ export default function Home() {
       </div>
     </div>}
 
-    {repairPreviewCards && <div className="organizePage" role="dialog" aria-modal="true" aria-label="旧卡片完善预览"><header className="organizeNav"><button onClick={() => setRepairPreviewCards(null)}>← 暂不修改</button><span>旧卡片完善预览</span><button className="savePreviewTop" onClick={confirmRepair}>确认并保存</button></header><div className="organizeContent"><div className="organizeHeading"><div><p className="eyebrow">REPAIR PREVIEW</p><h2>旧卡片完善预览</h2><p>原有学习状态和创建时间会保留，确认后才替换旧释义。</p></div><strong>{repairPreviewCards.length} 张待确认</strong></div><div className="previewList">{repairPreviewCards.map((card, index) => <article className="previewCard" key={card.id}><div className="previewIndex"><span>{String(index + 1).padStart(2, "0")}</span><div><b>{card.category}</b><small>{statuses.find((item) => item.value === card.status)?.dot} {statuses.find((item) => item.value === card.status)?.label}</small></div></div><div className="previewLanguages"><div><span>ENGLISH</span><p>{card.english}</p></div><div><span>日本語</span><p>{card.japanese}</p></div><div><span>新中文释义</span><p>{card.chinese}</p></div></div><div className="previewTags">{card.tags.map((tag) => <span key={tag}>#{tag}</span>)}</div></article>)}</div><div className="previewActions"><button onClick={() => setRepairPreviewCards(null)}>暂不修改</button><button className="primary" onClick={confirmRepair}>确认完善 {repairPreviewCards.length} 张卡片</button></div></div></div>}
 
     {selectedCard && <div className="studyOverlay" onMouseDown={() => setSelectedCard(null)}>
       <article className="studyCard" role="dialog" aria-modal="true" aria-label="语言卡片学习" tabIndex={0} onMouseDown={(event) => event.stopPropagation()} onTouchStart={beginSwipe} onTouchEnd={finishSwipe} onKeyDown={(event) => { if (event.key === "ArrowLeft") moveSelectedCard(-1); if (event.key === "ArrowRight") moveSelectedCard(1); if (event.key === "Escape") setSelectedCard(null); }}>
